@@ -1,0 +1,344 @@
+╔══════════════════════════════════════════════════════════════════════════╗
+║         AI-POWERED HEALTHCARE MONITORING SYSTEM                         ║
+║         NodeMCU ESP8266 — Complete Circuit Diagram & Docs               ║
+╚══════════════════════════════════════════════════════════════════════════╝
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  SECTION 1 — PIN MAP REFERENCE (NodeMCU ESP8266)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  NodeMCU Label  GPIO#   Used For
+  ─────────────  ──────  ─────────────────────────────────────
+  D0             GPIO16  LED_ECG (Green LED 3)
+  D1             GPIO5   I2C SCL  → OLED, MAX30100, MLX90614
+  D2             GPIO4   I2C SDA  → OLED, MAX30100, MLX90614
+  D3             GPIO0   BUZZER (Active, 3.3 V)
+  D4             GPIO2   BTN_UP (Pull-UP, active LOW)
+  D5             GPIO14  ECG_LO- (AD8232 lead-off neg)
+  D6             GPIO12  ECG_LO+ (AD8232 lead-off pos)
+  D7             GPIO13  LED_TEMP (Green LED 1)
+  D8             GPIO15  LED_SPO2 (Green LED 2)
+  D9 / SD2       GPIO9   BTN_DOWN (Pull-UP, active LOW)
+  D10/ SD3       GPIO10  BTN_SELECT (Pull-UP, active LOW)
+  A0             ADC0    ECG_OUT (AD8232 analog output)
+  3V3            —       3.3 V power rail
+  GND            —       Ground rail
+
+  ⚠  NOTE: GPIO9 & GPIO10 are shared with the internal flash on some
+     NodeMCU boards. If instability occurs, reassign BTN_DOWN and
+     BTN_SELECT to D5/D6 (freeing ECG lead-off detection from GPIO,
+     or using a single combined lead-off check on one pin via OR gate).
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  SECTION 2 — FULL WIRING DIAGRAM (ASCII)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ┌─────────────────────────────────────────────────────────────────┐
+  │                       NodeMCU ESP8266                           │
+  │                                                                 │
+  │  3V3 ──────┬──────────────────────────────────────────────────  │
+  │            │  (shared 3.3 V rail for all sensors & OLED)        │
+  │  GND ──────┼──────────────────────────────────────────────────  │
+  │            │  (shared GND rail)                                 │
+  │            │                                                     │
+  │  D1 (SCL) ─┼──── [4.7 kΩ pull-up to 3V3] ──→ SCL (I2C bus)     │
+  │  D2 (SDA) ─┼──── [4.7 kΩ pull-up to 3V3] ──→ SDA (I2C bus)     │
+  │            │                                                     │
+  └────────────┼─────────────────────────────────────────────────── ┘
+               │
+    ┌──────────┴──────────────────────────────────────────────────┐
+    │  I2C BUS  (SDA + SCL + 3V3 + GND — all 3 devices share)    │
+    │                                                              │
+    │  ┌──────────────────┐  ┌──────────────────┐                 │
+    │  │   SSD1306 OLED   │  │   MAX30100 Pulse  │                 │
+    │  │  (I2C addr 0x3C) │  │  (I2C addr 0x57) │                 │
+    │  │ VCC → 3V3        │  │ VIN → 3V3         │                 │
+    │  │ GND → GND        │  │ GND → GND         │                 │
+    │  │ SCL → D1         │  │ SCL → D1          │                 │
+    │  │ SDA → D2         │  │ SDA → D2          │                 │
+    │  │ RES → -1 (tied   │  │ INT → NC (not     │                 │
+    │  │         to 3V3)  │  │       connected)  │                 │
+    │  └──────────────────┘  └──────────────────┘                 │
+    │                                                              │
+    │  ┌──────────────────┐                                        │
+    │  │  MLX90614 IR     │                                        │
+    │  │  (I2C addr 0x5A) │                                        │
+    │  │ VCC → 3V3        │                                        │
+    │  │ GND → GND        │                                        │
+    │  │ SCL → D1         │  ← add 4.7 kΩ pull-up if not on board │
+    │  │ SDA → D2         │                                        │
+    │  └──────────────────┘                                        │
+    └──────────────────────────────────────────────────────────────┘
+
+  AD8232 ECG Sensor:
+  ┌──────────────────────────────────────────────────────────────────┐
+  │  AD8232         NodeMCU                                          │
+  │  ─────────      ────────                                         │
+  │  3.3V    ──────→ 3V3                                             │
+  │  GND     ──────→ GND                                             │
+  │  OUTPUT  ──────→ A0   (analog ECG signal, 0–3.3 V)              │
+  │  LO-     ──────→ D5   (lead-off detection, digital)             │
+  │  LO+     ──────→ D6   (lead-off detection, digital)             │
+  │  SDN     ──────→ NC   (leave floating; pulls low to shutdown)    │
+  │                                                                  │
+  │  Electrode pads:                                                 │
+  │  RA (Right Arm) → right side of chest / upper right             │
+  │  LA (Left Arm)  → left side of chest / lower left               │
+  │  RL (Right Leg) → lower right / reference                        │
+  └──────────────────────────────────────────────────────────────────┘
+
+  LEDs (Green, 5 mm, ~2.0 V forward voltage):
+  ┌───────────────────────────────────────────────────────────────────┐
+  │  LED 1 (Temperature indicator):                                   │
+  │    NodeMCU D7 ──→ [68 Ω resistor] ──→ LED(+) → LED(-) → GND     │
+  │                                                                   │
+  │  LED 2 (SpO2/Pulse indicator):                                    │
+  │    NodeMCU D8 ──→ [68 Ω resistor] ──→ LED(+) → LED(-) → GND     │
+  │                                                                   │
+  │  LED 3 (ECG indicator):                                           │
+  │    NodeMCU D0 ──→ [68 Ω resistor] ──→ LED(+) → LED(-) → GND     │
+  │                                                                   │
+  │  Resistor calc: R = (3.3 - 2.0) / 0.020 = 65 Ω → use 68 Ω      │
+  └───────────────────────────────────────────────────────────────────┘
+
+  Buzzer (Active 3.3 V buzzer, ~30 mA):
+  ┌───────────────────────────────────────────────────────────────────┐
+  │  NodeMCU D3 ──→ [NPN transistor base via 1 kΩ]                   │
+  │  Transistor (e.g. 2N2222 or S8050):                              │
+  │    Base    ← D3 via 1 kΩ                                         │
+  │    Collector → Buzzer (+) → 3V3                                   │
+  │    Emitter  → GND                                                 │
+  │                                                                   │
+  │  (OR: use an active 3.3 V buzzer directly on D3 if < 12 mA)      │
+  └───────────────────────────────────────────────────────────────────┘
+
+  Buttons (Tactile push buttons):
+  ┌───────────────────────────────────────────────────────────────────┐
+  │  BTN_UP     : One pin → D4, Other pin → GND  (INPUT_PULLUP)      │
+  │  BTN_DOWN   : One pin → D9, Other pin → GND  (INPUT_PULLUP)      │
+  │  BTN_SELECT : One pin → D10, Other pin → GND (INPUT_PULLUP)      │
+  │                                                                   │
+  │  No external resistor needed — internal pull-ups used.           │
+  └───────────────────────────────────────────────────────────────────┘
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  SECTION 3 — POWER SUPPLY NOTES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  • Power via USB (5V) to NodeMCU's Micro-USB port
+  • NodeMCU's onboard AMS1117 regulates to 3.3 V for sensors
+  • Total sensor current estimate:
+      OLED SSD1306  ~20 mA
+      MAX30100      ~15 mA (IR LED on)
+      MLX90614      ~2  mA
+      AD8232        ~3  mA
+      3x LEDs       ~20 mA (simultaneous max)
+      Buzzer        ~30 mA
+      ESP8266 WiFi  ~170 mA peak
+      ──────────────────────
+      TOTAL PEAK    ~260 mA  → USB 2.0 port (500 mA) is sufficient
+                              → Use powered USB hub or 1A adapter
+
+  • Add a 100 µF electrolytic + 100 nF ceramic cap across the 3.3 V rail
+    close to NodeMCU to handle WiFi TX current spikes.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  SECTION 4 — REQUIRED ARDUINO LIBRARIES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  Install all via Arduino IDE → Tools → Manage Libraries:
+
+  Library Name              Author/Maintainer     Version
+  ─────────────────────────────────────────────────────────
+  ESP8266WiFi               (bundled with core)   —
+  ESPAsyncTCP               me-no-dev             1.2.x
+  ESPAsyncWebServer         me-no-dev / lacasse   1.2.x
+  Adafruit SSD1306          Adafruit              2.5.x
+  Adafruit GFX Library      Adafruit              1.11.x
+  MAX30100lib               oxullo                1.2.x
+  Adafruit MLX90614         Adafruit              2.1.x
+  ArduinoJson               bblanchon             6.x (NOT 7.x yet)
+  EEPROM                    (bundled with core)   —
+
+  ESP8266 Board Core:
+    In Arduino IDE → Preferences → Board Manager URLs, add:
+    http://arduino.esp8266.com/stable/package_esp8266com_index.json
+    Then: Tools → Board → Board Manager → search "esp8266" → install
+
+  ESPAsyncWebServer (not in Library Manager — install from GitHub):
+    https://github.com/me-no-dev/ESPAsyncTCP
+    https://github.com/me-no-dev/ESPAsyncWebServer
+    Download ZIP → Sketch → Include Library → Add .ZIP Library
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  SECTION 5 — UPLOADING index.html TO LITTLEFS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  The index.html is too large for PROGMEM on most builds.
+  Use LittleFS (successor to SPIFFS) to serve it from flash:
+
+  Step 1: Install the LittleFS upload plugin
+    https://github.com/earlephilhower/arduino-esp8266littlefs-plugin
+    Copy .jar to: ~/Arduino/tools/ESP8266LittleFS/tool/
+
+  Step 2: Create the data folder
+    In your sketch folder (same level as .ino):
+    mkdir data/
+    Copy index.html → data/index.html
+
+  Step 3: Modify firmware (setupNormalServer):
+    At the top of setupNormalServer(), add:
+      #include <LittleFS.h>
+      LittleFS.begin();
+
+    Replace the server.on("/", ...) block with:
+      server.serveStatic("/", LittleFS, "/").setDefaultFile("index.html");
+
+  Step 4: Upload filesystem
+    Tools → ESP8266 LittleFS Data Upload
+    (Do this BEFORE uploading sketch)
+
+  Step 5: Upload sketch normally.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  SECTION 6 — SYSTEM ARCHITECTURE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ┌─────────────────────────────────────────────────────────────────────┐
+  │                    SYSTEM BLOCK DIAGRAM                             │
+  │                                                                     │
+  │  ┌──────────┐  I2C  ┌──────────┐                                   │
+  │  │ MAX30100 │──────→│          │  WebSocket   ┌────────────────┐   │
+  │  │(SpO2+HR) │       │          │─────────────→│                │   │
+  │  └──────────┘       │          │              │  index.html    │   │
+  │  ┌──────────┐  I2C  │          │  REST /temp  │  Web Dashboard │   │
+  │  │MLX90614  │──────→│ NodeMCU  │─────────────→│  (any browser) │   │
+  │  │(Temp IR) │       │ ESP8266  │  REST /spo2  │                │   │
+  │  └──────────┘       │          │─────────────→│  - Live graphs │   │
+  │  ┌──────────┐  ADC  │ Firmware │  REST /ecg   │  - Tests       │   │
+  │  │ AD8232   │──────→│          │─────────────→│  - AI Diag     │   │
+  │  │(ECG)     │       │          │              │  - Doc connect │   │
+  │  └──────────┘       │          │              └────────────────┘   │
+  │  ┌──────────┐  I2C  │          │                                   │
+  │  │SSD1306   │←──────│          │                                   │
+  │  │(OLED)    │       └────┬─────┘                                   │
+  │  └──────────┘            │                                          │
+  │                     GPIO │                                          │
+  │               ┌──────────┴────────────┐                            │
+  │               │  LEDs + Buzzer + Btns │                            │
+  │               └───────────────────────┘                            │
+  └─────────────────────────────────────────────────────────────────────┘
+
+  Data Flow:
+  1. Sensors → ESP8266 (I2C/ADC, every 200 ms)
+  2. ESP8266 → OLED (local display, every 200 ms)
+  3. ESP8266 → WebSocket broadcast (every 250 ms)
+  4. Browser WS → handleData() → Chart.js update
+  5. Browser → REST /start?sensor=X → triggers sensor session
+  6. Browser JS → Rule-based AI → diagnosis output (no server needed)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  SECTION 7 — API ENDPOINTS REFERENCE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  Endpoint        Method  Response
+  ──────────────  ──────  ──────────────────────────────────────────
+  /               GET     index.html (from LittleFS)
+  /status         GET     {"ambientTemp":26.1,"bodyTemp":36.8,...}
+  /temp           GET     {"ambient":26.1,"body":36.8,"status":"Normal"}
+  /spo2           GET     {"spo2":98,"bpm":72,"status":"Normal"}
+  /ecg            GET     {"raw":512,"leadOff":false,"samples":[...]}
+  /start?sensor=  GET     {"ok":true}  — triggers OLED+LED+buzzer
+  /ws             WS      JSON stream every 250 ms (all vitals)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  SECTION 8 — DISEASE PREDICTION LOGIC TREE SUMMARY
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  The AI Diagnosis runs entirely in the browser (JavaScript rule tree).
+  No server-side ML needed. Decision logic:
+
+  Symptom Cluster         → Preliminary Diagnosis
+  ──────────────────────────────────────────────────
+  Fever + Cough + Sore throat             → Influenza
+  Fever + Body ache + Rash + Eye pain     → Dengue Fever
+  Fever + GI symptoms                     → Typhoid
+  Mild fever (37.5–38.5°C)                → Viral Fever
+  Dull chest pressure + arm/jaw pain      → ⚠ Cardiac (URGENT)
+  Sharp chest pain worsens with breath    → Pleurisy
+  Burning chest after food                → GERD/Acid Reflux
+  Chest pain + anxiety                    → Panic Attack
+  Breathless at rest                      → ⚠ Respiratory Distress
+  Breathless + cough + fever (sudden)     → Pneumonia
+  Breathless + wheeze                     → Asthma/COPD
+  Headache + dizziness + nausea           → Vertigo
+  Headache + fever + neck stiffness       → ⚠ Meningitis (URGENT)
+  Cough < 1 week                          → Common Cold
+  Cough > 3 weeks                         → Chronic Cough (investigate)
+  Cough with blood                        → ⚠ Haemoptysis (TB?)
+  Fatigue + thirst + frequent urination   → Possible Diabetes
+  Fatigue + pallor + cold intolerance     → Anaemia
+  Fatigue + weight gain + cold sensitive  → Hypothyroidism
+
+  The tree uses 25+ nodes with branching questions and risk
+  stratification (URGENT vs. see-a-doctor vs. home care).
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  SECTION 9 — FIRST-TIME SETUP PROCEDURE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  1. Wire all components as described in Section 2
+  2. Install required libraries (Section 4)
+  3. Open healthcare_monitor.ino in Arduino IDE
+  4. Board: NodeMCU 1.0 (ESP-12E Module)
+     CPU Freq: 80 MHz  |  Flash Size: 4MB (FS:2MB OTA:~1019KB)
+  5. Upload LittleFS data (data/index.html) — Section 5
+  6. Upload sketch (Ctrl+U)
+  7. Open Serial Monitor (115200 baud) for debug output
+  8. First boot: OLED shows "SETUP MODE"
+  9. Connect your phone/laptop to WiFi: "HealthNode-Setup"
+     Password: health123
+ 10. Browser opens 192.168.4.1 → enter your home WiFi credentials
+ 11. Device restarts, connects to WiFi, shows IP on OLED for 20s
+ 12. Open browser → http://<IP shown on OLED>
+ 13. Enter that IP in the dashboard IP field → click Connect
+ 14. WebSocket connects, live data begins streaming
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  SECTION 10 — TROUBLESHOOTING
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  Problem                       Solution
+  ─────────────────────────────────────────────────────────────────
+  OLED blank                    Check I2C address (0x3C or 0x3D)
+                                Verify SDA=D2, SCL=D1 wiring
+                                Add 4.7kΩ pull-ups if missing
+
+  MAX30100 returns 0/0          Finger not placed; try different LED
+                                current settings in pox.setIRLedCurrent()
+
+  MLX90614 reads 0°C            Check I2C address (0x5A default)
+                                Ensure 3.3V (NOT 5V) power
+
+  ECG flat line                 Check electrode contact; lead-off LEDs
+                                Verify AD8232 OUTPUT → A0
+
+  WebSocket won't connect       Disable browser CORS/mixed-content
+                                Use same WiFi network as device
+                                Try polling fallback (auto-activates)
+
+  WiFi credentials not saving   EEPROM.commit() called? Check EEPROM_SIZE
+                                To reset: write 0 to EEPROM addr 0
+
+  GPIO9/10 crash on boot        Reassign buttons to D5/D6 (see pin note)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  DISCLAIMER
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  This system is for educational and prototyping purposes ONLY.
+  It is NOT a certified medical device. Do not use readings for
+  clinical diagnosis or treatment decisions. Always consult a
+  qualified healthcare professional for medical advice.
+
+══════════════════════════════════════════════════════════════════════════

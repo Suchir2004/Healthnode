@@ -1,0 +1,1418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>HealthNode — AI Health Monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+/* ================================================================
+   DESIGN SYSTEM — Dark Medical / Cyberpunk Clinical Aesthetic
+   Palette: Deep navy + cyan + electric green accents
+   ================================================================ */
+:root {
+  --bg-base:      #050d18;
+  --bg-card:      #0a1628;
+  --bg-card2:     #0d1e35;
+  --border:       #1a3050;
+  --border-glow:  #1e4a7a;
+  --cyan:         #00d4ff;
+  --cyan-dim:     #0088aa;
+  --green:        #00ff9d;
+  --green-dim:    #00a060;
+  --orange:       #ff9a3c;
+  --red:          #ff4757;
+  --text-primary: #e8f4ff;
+  --text-secondary: #5d8aad;
+  --text-muted:   #2d5070;
+  --font-mono:    'Space Mono', monospace;
+  --font-body:    'DM Sans', system-ui, sans-serif;
+  --radius:       12px;
+  --radius-sm:    8px;
+  --glow-cyan:    0 0 20px #00d4ff33, 0 0 40px #00d4ff11;
+  --glow-green:   0 0 20px #00ff9d33, 0 0 40px #00ff9d11;
+  --transition:   all 0.25s cubic-bezier(0.4,0,0.2,1);
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  font-family: var(--font-body);
+  background: var(--bg-base);
+  color: var(--text-primary);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* Animated grid background */
+body::before {
+  content: '';
+  position: fixed; inset: 0; z-index: 0;
+  background-image:
+    linear-gradient(var(--border) 1px, transparent 1px),
+    linear-gradient(90deg, var(--border) 1px, transparent 1px);
+  background-size: 40px 40px;
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+/* ── LAYOUT ─────────────────────────────────────── */
+.app-wrapper {
+  position: relative; z-index: 1;
+  display: flex; flex-direction: column;
+  min-height: 100vh;
+}
+
+/* ── TOP NAV ─────────────────────────────────────── */
+nav {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 24px;
+  background: rgba(5,13,24,0.85);
+  border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(16px);
+  position: sticky; top: 0; z-index: 100;
+}
+.nav-brand {
+  display: flex; align-items: center; gap: 10px;
+  font-family: var(--font-mono);
+  font-size: 1rem; font-weight: 700;
+  color: var(--cyan);
+  letter-spacing: 0.05em;
+}
+.nav-brand .pulse-dot {
+  width: 8px; height: 8px;
+  background: var(--green);
+  border-radius: 50%;
+  box-shadow: var(--glow-green);
+  animation: pulse-dot 1.5s ease-in-out infinite;
+}
+@keyframes pulse-dot {
+  0%,100%{ opacity:1; transform:scale(1); }
+  50%     { opacity:0.5; transform:scale(1.4); }
+}
+.nav-links {
+  display: flex; gap: 4px;
+}
+.nav-links button {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-secondary);
+  padding: 6px 14px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: var(--transition);
+}
+.nav-links button.active,
+.nav-links button:hover {
+  background: var(--bg-card2);
+  border-color: var(--border-glow);
+  color: var(--cyan);
+}
+.nav-status {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  display: flex; align-items: center; gap: 6px;
+}
+#connStatus { color: var(--green); }
+
+/* ── MAIN ────────────────────────────────────────── */
+main { flex: 1; padding: 24px; max-width: 1280px; margin: 0 auto; width: 100%; }
+
+/* ── SECTION VISIBILITY ──────────────────────────── */
+.section { display: none; }
+.section.active { display: block; }
+
+/* ── SECTION HEADER ─────────────────────────────── */
+.section-header {
+  margin-bottom: 24px;
+}
+.section-header h1 {
+  font-family: var(--font-mono);
+  font-size: 1.3rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: 0.04em;
+}
+.section-header p {
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+  margin-top: 4px;
+}
+
+/* ── GRID LAYOUTS ─────────────────────────────────── */
+.grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+
+/* ── METRIC CARD ──────────────────────────────────── */
+.metric-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
+  position: relative;
+  overflow: hidden;
+  transition: var(--transition);
+}
+.metric-card::before {
+  content: '';
+  position: absolute; top: 0; left: 0; right: 0;
+  height: 2px;
+}
+.metric-card.cyan::before  { background: linear-gradient(90deg, transparent, var(--cyan), transparent); box-shadow: 0 0 8px var(--cyan); }
+.metric-card.green::before { background: linear-gradient(90deg, transparent, var(--green), transparent); box-shadow: 0 0 8px var(--green); }
+.metric-card.orange::before{ background: linear-gradient(90deg, transparent, var(--orange), transparent); box-shadow: 0 0 8px var(--orange); }
+.metric-card.red::before   { background: linear-gradient(90deg, transparent, var(--red), transparent); box-shadow: 0 0 8px var(--red); }
+
+.metric-label {
+  font-size: 0.72rem;
+  font-family: var(--font-mono);
+  letter-spacing: 0.1em;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  margin-bottom: 8px;
+  display: flex; align-items: center; gap: 6px;
+}
+.metric-label .icon { font-size: 1rem; }
+.metric-value {
+  font-family: var(--font-mono);
+  font-size: 2.4rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--text-primary);
+}
+.metric-value.cyan   { color: var(--cyan);   text-shadow: var(--glow-cyan); }
+.metric-value.green  { color: var(--green);  text-shadow: var(--glow-green); }
+.metric-value.orange { color: var(--orange); }
+.metric-unit {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  margin-top: 2px;
+  font-family: var(--font-mono);
+}
+.metric-badge {
+  display: inline-flex; align-items: center;
+  margin-top: 10px;
+  padding: 3px 10px;
+  border-radius: 20px;
+  font-size: 0.72rem;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.badge-normal  { background: #00ff9d18; color: var(--green);  border: 1px solid #00ff9d33; }
+.badge-warning { background: #ff9a3c18; color: var(--orange); border: 1px solid #ff9a3c33; }
+.badge-danger  { background: #ff475718; color: var(--red);    border: 1px solid #ff475733; }
+.badge-neutral { background: #ffffff10; color: var(--text-secondary); border: 1px solid var(--border); }
+
+/* ── CHART CARD ───────────────────────────────────── */
+.chart-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
+}
+.chart-card-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 16px;
+}
+.chart-card-header h3 {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.chart-card canvas { width: 100% !important; }
+
+/* ── BUTTONS ──────────────────────────────────────── */
+.btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 10px 20px;
+  border: none; border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: 0.875rem; font-weight: 600;
+  cursor: pointer; transition: var(--transition);
+  text-decoration: none;
+}
+.btn-primary {
+  background: var(--cyan);
+  color: #050d18;
+  box-shadow: 0 4px 16px #00d4ff33;
+}
+.btn-primary:hover { background: #33ddff; box-shadow: 0 4px 24px #00d4ff55; transform: translateY(-1px); }
+.btn-primary:active { transform: translateY(0); }
+.btn-primary:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+.btn-success {
+  background: var(--green);
+  color: #050d18;
+  box-shadow: 0 4px 16px #00ff9d33;
+}
+.btn-success:hover { background: #33ffb5; }
+
+.btn-danger {
+  background: var(--red);
+  color: #fff;
+  box-shadow: 0 4px 16px #ff475733;
+}
+.btn-outline {
+  background: transparent;
+  border: 1px solid var(--border-glow);
+  color: var(--text-primary);
+}
+.btn-outline:hover { border-color: var(--cyan); color: var(--cyan); }
+.btn-sm { padding: 7px 14px; font-size: 0.8rem; }
+.btn-full { width: 100%; justify-content: center; }
+
+/* ── TIMER BAR ────────────────────────────────────── */
+.timer-wrap { margin: 12px 0; }
+.timer-label {
+  display: flex; justify-content: space-between;
+  font-family: var(--font-mono); font-size: 0.75rem;
+  color: var(--text-secondary); margin-bottom: 6px;
+}
+.timer-bar {
+  height: 4px; background: var(--bg-card2);
+  border-radius: 2px; overflow: hidden;
+}
+.timer-fill {
+  height: 100%; border-radius: 2px;
+  background: linear-gradient(90deg, var(--cyan), var(--green));
+  transition: width 1s linear;
+  box-shadow: 0 0 8px var(--cyan);
+}
+
+/* ── TEST SECTION CARDS ───────────────────────────── */
+.test-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 24px;
+}
+.test-card h2 {
+  font-family: var(--font-mono);
+  font-size: 1rem; font-weight: 700;
+  color: var(--cyan); margin-bottom: 6px;
+}
+.test-card p {
+  font-size: 0.85rem; color: var(--text-secondary);
+  margin-bottom: 16px;
+}
+.test-result {
+  margin-top: 16px;
+  background: var(--bg-card2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 14px;
+}
+.test-result-row {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.85rem;
+}
+.test-result-row:last-child { border-bottom: none; }
+.test-result-row span:first-child { color: var(--text-secondary); font-family: var(--font-mono); font-size: 0.78rem; letter-spacing: 0.05em; }
+.test-result-row span:last-child  { font-weight: 600; color: var(--text-primary); font-family: var(--font-mono); }
+
+/* ── DIAGNOSIS CHAT ───────────────────────────────── */
+.chat-container {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  display: flex; flex-direction: column;
+  height: 560px;
+}
+.chat-header {
+  padding: 14px 20px;
+  background: var(--bg-card2);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 10px;
+}
+.chat-header h3 { font-family: var(--font-mono); font-size: 0.85rem; color: var(--text-primary); }
+.chat-header .ai-badge {
+  background: #00d4ff18; color: var(--cyan);
+  border: 1px solid #00d4ff33;
+  font-family: var(--font-mono); font-size: 0.68rem; font-weight: 700;
+  padding: 2px 8px; border-radius: 20px; letter-spacing: 0.06em;
+}
+.chat-messages {
+  flex: 1; overflow-y: auto; padding: 16px;
+  display: flex; flex-direction: column; gap: 12px;
+}
+.chat-messages::-webkit-scrollbar { width: 4px; }
+.chat-messages::-webkit-scrollbar-track { background: transparent; }
+.chat-messages::-webkit-scrollbar-thumb { background: var(--border-glow); border-radius: 2px; }
+
+.msg {
+  display: flex; gap: 10px; max-width: 80%;
+  animation: msg-in 0.3s ease-out;
+}
+@keyframes msg-in { from{ opacity:0; transform:translateY(8px); } to{ opacity:1; transform:translateY(0); } }
+.msg.bot { align-self: flex-start; }
+.msg.user { align-self: flex-end; flex-direction: row-reverse; }
+.msg-avatar {
+  width: 32px; height: 32px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1rem; flex-shrink: 0;
+}
+.msg.bot  .msg-avatar { background: #00d4ff18; border: 1px solid #00d4ff33; }
+.msg.user .msg-avatar { background: #00ff9d18; border: 1px solid #00ff9d33; }
+.msg-bubble {
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  font-size: 0.875rem; line-height: 1.5;
+}
+.msg.bot  .msg-bubble { background: var(--bg-card2); border: 1px solid var(--border); color: var(--text-primary); border-top-left-radius: 2px; }
+.msg.user .msg-bubble { background: #00d4ff22; border: 1px solid #00d4ff33; color: var(--cyan); border-top-right-radius: 2px; }
+
+.chat-options {
+  padding: 12px 16px;
+  display: flex; flex-wrap: wrap; gap: 8px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-card2);
+}
+.chat-opt-btn {
+  background: transparent;
+  border: 1px solid var(--border-glow);
+  color: var(--text-primary);
+  padding: 7px 14px;
+  border-radius: 20px;
+  font-size: 0.82rem;
+  cursor: pointer;
+  transition: var(--transition);
+  font-family: var(--font-body);
+}
+.chat-opt-btn:hover { border-color: var(--cyan); color: var(--cyan); background: #00d4ff0a; }
+
+/* ── CONNECT DOCTOR ───────────────────────────────── */
+.doctor-hero {
+  background: linear-gradient(135deg, #0a1628 0%, #0d1e35 50%, #091522 100%);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 48px 32px;
+  text-align: center;
+  position: relative; overflow: hidden;
+}
+.doctor-hero::before {
+  content: '';
+  position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+  background: radial-gradient(ellipse at 50% 0%, #00d4ff0d 0%, transparent 60%);
+  pointer-events: none;
+}
+.doctor-hero h2 { font-family: var(--font-mono); font-size: 1.5rem; margin-bottom: 8px; position: relative; }
+.doctor-hero p  { color: var(--text-secondary); margin-bottom: 28px; position: relative; }
+.doctor-cards {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px; margin-bottom: 32px;
+  position: relative; z-index: 1;
+}
+.doctor-card {
+  background: rgba(0,212,255,0.04);
+  border: 1px solid var(--border-glow);
+  border-radius: var(--radius);
+  padding: 20px;
+  text-align: center;
+}
+.doctor-card .avatar { font-size: 2.5rem; margin-bottom: 8px; }
+.doctor-card h4 { font-size: 0.9rem; font-weight: 600; margin-bottom: 4px; }
+.doctor-card p  { font-size: 0.78rem; color: var(--text-secondary); margin: 0; }
+.doctor-card .avail {
+  display: inline-block; margin-top: 8px;
+  padding: 3px 10px; border-radius: 20px;
+  font-size: 0.68rem; font-family: var(--font-mono); font-weight: 700;
+}
+.avail-online { background: #00ff9d18; color: var(--green); border: 1px solid #00ff9d33; }
+.avail-busy   { background: #ff9a3c18; color: var(--orange); border: 1px solid #ff9a3c33; }
+
+/* ── RESPONSIVE ───────────────────────────────────── */
+@media (max-width: 900px) {
+  .grid-4 { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 600px) {
+  nav { padding: 10px 16px; }
+  .nav-links button { padding: 5px 10px; font-size: 0.78rem; }
+  .nav-status { display: none; }
+  main { padding: 16px; }
+  .grid-4, .grid-2, .grid-3 { grid-template-columns: 1fr; }
+  .doctor-cards { grid-template-columns: 1fr; }
+  .metric-value { font-size: 1.8rem; }
+  .chat-container { height: 480px; }
+}
+
+/* ── LOADING SHIMMER ──────────────────────────────── */
+.shimmer {
+  background: linear-gradient(90deg, var(--bg-card2) 0%, var(--border) 50%, var(--bg-card2) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s ease-in-out infinite;
+  border-radius: 4px;
+}
+@keyframes shimmer { 0%{ background-position:200% 0; } 100%{ background-position:-200% 0; } }
+
+/* ── IP CONFIG BANNER ─────────────────────────────── */
+.ip-banner {
+  background: #00d4ff0a;
+  border: 1px solid #00d4ff22;
+  border-radius: var(--radius-sm);
+  padding: 10px 16px;
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+.ip-banner span { font-size: 0.8rem; color: var(--text-secondary); }
+.ip-input {
+  background: var(--bg-card2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 6px 12px;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  width: 180px;
+  outline: none;
+}
+.ip-input:focus { border-color: var(--cyan); }
+</style>
+</head>
+<body>
+<div class="app-wrapper">
+
+<!-- ══ NAV ════════════════════════════════════════════════════ -->
+<nav>
+  <div class="nav-brand">
+    <div class="pulse-dot"></div>
+    HEALTH<span style="color:var(--text-secondary)">NODE</span>
+  </div>
+  <div class="nav-links">
+    <button class="active" onclick="showSection('dashboard',this)">Dashboard</button>
+    <button onclick="showSection('tests',this)">Tests</button>
+    <button onclick="showSection('diagnosis',this)">Diagnosis</button>
+    <button onclick="showSection('doctor',this)">Doctor</button>
+  </div>
+  <div class="nav-status">
+    <span id="connStatus">●</span>
+    <span id="connLabel">CONNECTING</span>
+  </div>
+</nav>
+
+<!-- ══ MAIN ═══════════════════════════════════════════════════ -->
+<main>
+
+<!-- IP Config Banner -->
+<div class="ip-banner">
+  <span>📡 ESP8266 IP Address:</span>
+  <input id="ipInput" class="ip-input" type="text" value="192.168.1.100" placeholder="192.168.1.x" />
+  <button class="btn btn-primary btn-sm" onclick="reconnectWS()">Connect</button>
+  <span id="wsStatus" style="font-family:var(--font-mono);font-size:0.75rem;color:var(--text-muted)">Not connected</span>
+  <button class="btn btn-danger btn-sm" onclick="resetDevice()" style="margin-left:auto">Reset WiFi</button>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════
+     SECTION 1 — DASHBOARD
+════════════════════════════════════════════════════════════ -->
+<section id="sec-dashboard" class="section active">
+  <div class="section-header">
+    <h1>LIVE MONITORING</h1>
+    <p>Real-time vitals from your HealthNode device</p>
+  </div>
+
+  <!-- Metric Cards -->
+  <div class="grid-4" style="margin-bottom:20px">
+    <div class="metric-card cyan">
+      <div class="metric-label"><span class="icon">🌡️</span> BODY TEMP</div>
+      <div class="metric-value cyan" id="d-bodyTemp">--.-</div>
+      <div class="metric-unit">°C</div>
+      <div class="metric-badge badge-neutral" id="d-tempBadge">—</div>
+    </div>
+    <div class="metric-card green">
+      <div class="metric-label"><span class="icon">💧</span> SpO₂</div>
+      <div class="metric-value green" id="d-spo2">--</div>
+      <div class="metric-unit">%</div>
+      <div class="metric-badge badge-neutral" id="d-spo2Badge">—</div>
+    </div>
+    <div class="metric-card orange">
+      <div class="metric-label"><span class="icon">❤️</span> HEART RATE</div>
+      <div class="metric-value" id="d-bpm" style="color:var(--orange)">--</div>
+      <div class="metric-unit">BPM</div>
+      <div class="metric-badge badge-neutral" id="d-bpmBadge">—</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label"><span class="icon">🌡️</span> AMBIENT TEMP</div>
+      <div class="metric-value" id="d-ambientTemp">--.-</div>
+      <div class="metric-unit">°C</div>
+      <div class="metric-badge badge-neutral" id="d-ecgBadge">—</div>
+    </div>
+  </div>
+
+  <!-- Charts Row -->
+  <div class="grid-2" style="margin-bottom:20px">
+    <div class="chart-card">
+      <div class="chart-card-header">
+        <h3>ECG WAVEFORM</h3>
+        <span class="metric-badge badge-neutral" id="d-ecgStatus">—</span>
+      </div>
+      <canvas id="ecgChart" height="100"></canvas>
+    </div>
+    <div class="chart-card">
+      <div class="chart-card-header">
+        <h3>PULSE WAVEFORM</h3>
+        <span style="font-family:var(--font-mono);font-size:0.72rem;color:var(--text-secondary)">SpO₂ Probe</span>
+      </div>
+      <canvas id="pulseChart" height="100"></canvas>
+    </div>
+  </div>
+
+  <!-- SpO2 + Temp trend -->
+  <div class="grid-2">
+    <div class="chart-card">
+      <div class="chart-card-header">
+        <h3>SpO₂ TREND</h3>
+      </div>
+      <canvas id="spo2Chart" height="90"></canvas>
+    </div>
+    <div class="chart-card">
+      <div class="chart-card-header">
+        <h3>TEMPERATURE TREND</h3>
+      </div>
+      <canvas id="tempChart" height="90"></canvas>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════════════════════
+     SECTION 2 — TESTS
+════════════════════════════════════════════════════════════ -->
+<section id="sec-tests" class="section">
+  <div class="section-header">
+    <h1>SENSOR TESTS</h1>
+    <p>Run individual sensor tests with timed readings</p>
+  </div>
+
+  <div class="grid-3">
+    <!-- Temperature Test -->
+    <div class="test-card">
+      <h2>🌡️ Temperature Test</h2>
+      <p>Non-contact IR measurement. Keep your forehead 2–3 cm from sensor.</p>
+      <div class="timer-wrap" id="temp-timer-wrap" style="display:none">
+        <div class="timer-label">
+          <span>Measuring...</span>
+          <span id="temp-countdown">5s</span>
+        </div>
+        <div class="timer-bar">
+          <div class="timer-fill" id="temp-timer-fill" style="width:100%"></div>
+        </div>
+      </div>
+      <button class="btn btn-primary btn-full" id="tempTestBtn" onclick="startTest('temp',5)">
+        ▶ Start Test
+      </button>
+      <div class="test-result" id="temp-result" style="display:none">
+        <div class="test-result-row">
+          <span>AMBIENT TEMP</span>
+          <span id="r-ambientTemp">--</span>
+        </div>
+        <div class="test-result-row">
+          <span>BODY TEMP</span>
+          <span id="r-bodyTemp">--</span>
+        </div>
+        <div class="test-result-row">
+          <span>CLASSIFICATION</span>
+          <span id="r-tempStatus">--</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- SpO2 Test -->
+    <div class="test-card">
+      <h2>💧 SpO₂ & Pulse Test</h2>
+      <p>Place finger on MAX30100 sensor. Hold still for accurate reading.</p>
+      <div class="timer-wrap" id="spo2-timer-wrap" style="display:none">
+        <div class="timer-label">
+          <span>Measuring...</span>
+          <span id="spo2-countdown">10s</span>
+        </div>
+        <div class="timer-bar">
+          <div class="timer-fill" id="spo2-timer-fill" style="width:100%"></div>
+        </div>
+      </div>
+      <button class="btn btn-primary btn-full" id="spo2TestBtn" onclick="startTest('spo2',10)">
+        ▶ Start Test
+      </button>
+      <canvas id="spo2TestChart" height="80" style="margin:12px 0;display:none"></canvas>
+      <div class="test-result" id="spo2-result" style="display:none">
+        <div class="test-result-row">
+          <span>SpO₂</span>
+          <span id="r-spo2">--</span>
+        </div>
+        <div class="test-result-row">
+          <span>HEART RATE</span>
+          <span id="r-bpm">--</span>
+        </div>
+        <div class="test-result-row">
+          <span>CLASSIFICATION</span>
+          <span id="r-spo2Status">--</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ECG Test -->
+    <div class="test-card">
+      <h2>📈 ECG Monitor Test</h2>
+      <p>Attach electrode pads per AD8232 guide. Sit still and breathe normally.</p>
+      <div class="timer-wrap" id="ecg-timer-wrap" style="display:none">
+        <div class="timer-label">
+          <span>Recording ECG...</span>
+          <span id="ecg-countdown">20s</span>
+        </div>
+        <div class="timer-bar">
+          <div class="timer-fill" id="ecg-timer-fill" style="width:100%"></div>
+        </div>
+      </div>
+      <button class="btn btn-primary btn-full" id="ecgTestBtn" onclick="startTest('ecg',20)">
+        ▶ Start Test
+      </button>
+      <canvas id="ecgTestChart" height="80" style="margin:12px 0;display:none"></canvas>
+      <div class="test-result" id="ecg-result" style="display:none">
+        <div class="test-result-row">
+          <span>ECG STATUS</span>
+          <span id="r-ecgStatus">--</span>
+        </div>
+        <div class="test-result-row">
+          <span>LEAD STATUS</span>
+          <span id="r-leadOff">--</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════════════════════
+     SECTION 3 — DIAGNOSIS CHAT
+════════════════════════════════════════════════════════════ -->
+<section id="sec-diagnosis" class="section">
+  <div class="section-header">
+    <h1>AI SYMPTOM CHECKER</h1>
+    <p>Answer questions to get a preliminary assessment. Not a substitute for medical advice.</p>
+  </div>
+
+  <div class="chat-container">
+    <div class="chat-header">
+      <span style="font-size:1.2rem">🤖</span>
+      <h3>HealthNode AI Assistant</h3>
+      <span class="ai-badge">RULE-BASED AI</span>
+    </div>
+    <div class="chat-messages" id="chatMessages"></div>
+    <div class="chat-options" id="chatOptions"></div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════════════════════
+     SECTION 4 — CONNECT DOCTOR
+════════════════════════════════════════════════════════════ -->
+<section id="sec-doctor" class="section">
+  <div class="section-header">
+    <h1>CONNECT TO DOCTOR</h1>
+    <p>Start a video consultation with a healthcare professional</p>
+  </div>
+
+  <div class="doctor-hero">
+    <h2>Telemedicine Consultation</h2>
+    <p>Connect instantly via secure video call. Share your live readings automatically.</p>
+
+    <div class="doctor-cards">
+      <div class="doctor-card">
+        <div class="avatar">👨‍⚕️</div>
+        <h4>Dr. Arjun Sharma</h4>
+        <p>General Physician<br>MBBS, MD</p>
+        <span class="avail avail-online">● ONLINE</span>
+        <a href="https://meet.google.com/arj-unsh-rma" target="_blank" class="btn btn-success" style="display:block;margin-top:12px;font-size:0.8rem;padding:8px">Connect on Meet</a>
+      </div>
+      <div class="doctor-card">
+        <div class="avatar">👩‍⚕️</div>
+        <h4>Dr. Priya Iyer</h4>
+        <p>Cardiologist<br>DM Cardiology</p>
+        <span class="avail avail-online">● ONLINE</span>
+        <a href="https://meet.google.com/pri-yaiy-err" target="_blank" class="btn btn-success" style="display:block;margin-top:12px;font-size:0.8rem;padding:8px">Connect on Meet</a>
+      </div>
+      <div class="doctor-card">
+        <div class="avatar">👨‍⚕️</div>
+        <h4>Dr. Rahul Mehta</h4>
+        <p>Pulmonologist<br>DNB Chest</p>
+        <span class="avail avail-busy">⏱ BUSY</span>
+        <a href="https://meet.google.com/rah-ulme-hta" target="_blank" class="btn btn-success" style="display:block;margin-top:12px;font-size:0.8rem;padding:8px">Connect on Meet</a>
+      </div>
+      <div class="doctor-card">
+        <div class="avatar">👩‍⚕️</div>
+        <h4>Dr. Sarah Lee</h4>
+        <p>Neurologist<br>MD, DM Neurology</p>
+        <span class="avail avail-online">● ONLINE</span>
+        <a href="https://meet.google.com/sar-ahle-eee" target="_blank" class="btn btn-success" style="display:block;margin-top:12px;font-size:0.8rem;padding:8px">Connect on Meet</a>
+      </div>
+      <div class="doctor-card">
+        <div class="avatar">👨‍⚕️</div>
+        <h4>Dr. Amit Patel</h4>
+        <p>Gastroenterologist<br>MD, DM Gastro</p>
+        <span class="avail avail-online">● ONLINE</span>
+        <a href="https://meet.google.com/ami-tpat-ell" target="_blank" class="btn btn-success" style="display:block;margin-top:12px;font-size:0.8rem;padding:8px">Connect on Meet</a>
+      </div>
+      <div class="doctor-card">
+        <div class="avatar">👩‍⚕️</div>
+        <h4>Dr. Emily Chen</h4>
+        <p>Oncologist<br>MD Oncology</p>
+        <span class="avail avail-busy">⏱ BUSY</span>
+        <a href="https://meet.google.com/emi-lych-enn" target="_blank" class="btn btn-success" style="display:block;margin-top:12px;font-size:0.8rem;padding:8px">Connect on Meet</a>
+      </div>
+      <div class="doctor-card">
+        <div class="avatar">👨‍⚕️</div>
+        <h4>Dr. Vikas Gupta</h4>
+        <p>Dermatologist<br>MD Dermatology</p>
+        <span class="avail avail-online">● ONLINE</span>
+        <a href="https://meet.google.com/vik-asgu-pta" target="_blank" class="btn btn-success" style="display:block;margin-top:12px;font-size:0.8rem;padding:8px">Connect on Meet</a>
+      </div>
+      <div class="doctor-card">
+        <div class="avatar">👩‍⚕️</div>
+        <h4>Dr. Neha Singh</h4>
+        <p>Endocrinologist<br>MD Endocrinology</p>
+        <span class="avail avail-online">● ONLINE</span>
+        <a href="https://meet.google.com/neh-asin-ghh" target="_blank" class="btn btn-success" style="display:block;margin-top:12px;font-size:0.8rem;padding:8px">Connect on Meet</a>
+      </div>
+      <div class="doctor-card">
+        <div class="avatar">👨‍⚕️</div>
+        <h4>Dr. David Smith</h4>
+        <p>Psychiatrist<br>MD Psychiatry</p>
+        <span class="avail avail-online">● ONLINE</span>
+        <a href="https://meet.google.com/dav-idsm-ith" target="_blank" class="btn btn-success" style="display:block;margin-top:12px;font-size:0.8rem;padding:8px">Connect on Meet</a>
+      </div>
+      <div class="doctor-card">
+        <div class="avatar">👩‍⚕️</div>
+        <h4>Dr. Aisha Khan</h4>
+        <p>Pediatrician<br>MD Pediatrics</p>
+        <span class="avail avail-online">● ONLINE</span>
+        <a href="https://meet.google.com/ais-hakh-ann" target="_blank" class="btn btn-success" style="display:block;margin-top:12px;font-size:0.8rem;padding:8px">Connect on Meet</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+</div><!-- .app-wrapper -->
+
+<script>
+/* =====================================================================
+   HEALTHNODE DASHBOARD — JavaScript
+   WebSocket-first, falls back to polling /status every 2s
+   ===================================================================== */
+
+// ── State ─────────────────────────────────────────────────────────────
+let ws = null;
+let pollInterval = null;
+let latestData = {};
+let testTimers = {};
+let lastUiUpdate = 0;
+let lastTrendUpdate = 0;
+
+// Chart.js instances
+let ecgChart, pulseChart, spo2Chart, tempChart, spo2TestChartInst, ecgTestChartInst;
+
+// Rolling data buffers for trend charts
+const TREND_LEN = 60;
+const bufSpo2  = Array(TREND_LEN).fill(null);
+const bufTemp  = Array(TREND_LEN).fill(null);
+const bufLabels= Array(TREND_LEN).fill('');
+
+/* ── Chart Setup ──────────────────────────────────────────────────── */
+Chart.defaults.color = '#5d8aad';
+Chart.defaults.borderColor = '#1a3050';
+
+function createLineChart(ctx, label, color, min, max, fill = false) {
+  return new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: Array(32).fill(''),
+      datasets: [{
+        label,
+        data: Array(32).fill(0),
+        borderColor: color,
+        borderWidth: 1.5,
+        pointRadius: 0,
+        tension: 0.3,
+        fill,
+        backgroundColor: fill ? color + '18' : 'transparent',
+      }]
+    },
+    options: {
+      responsive: true,
+      animation: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { display: false },
+        y: {
+          min, max,
+          grid: { color: '#1a3050' },
+          ticks: { font: { family: "'Space Mono'" , size: 10 }, maxTicksLimit: 4 }
+        }
+      }
+    }
+  });
+}
+
+function createTrendChart(ctx, label, color) {
+  return new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: bufLabels.slice(),
+      datasets: [{
+        label,
+        data: bufSpo2.slice(),
+        borderColor: color,
+        borderWidth: 2,
+        pointRadius: 0,
+        tension: 0.4,
+        fill: true,
+        backgroundColor: color + '18',
+      }]
+    },
+    options: {
+      responsive: true,
+      animation: { duration: 400 },
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { display: false },
+        y: { grid: { color: '#1a3050' }, ticks: { font: { family: "'Space Mono'", size: 10 }, maxTicksLimit: 5 } }
+      }
+    }
+  });
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  // Restore saved IP address
+  const savedIP = localStorage.getItem('healthnode_ip');
+  if (savedIP) {
+    document.getElementById('ipInput').value = savedIP;
+  }
+
+  ecgChart    = createLineChart(document.getElementById('ecgChart'),   'ECG',   '#00d4ff', 0, 1023);
+  pulseChart  = createLineChart(document.getElementById('pulseChart'), 'Pulse', '#00ff9d', 30, 180);
+  spo2Chart   = createTrendChart(document.getElementById('spo2Chart'), 'SpO₂', '#00ff9d');
+  tempChart   = createTrendChart(document.getElementById('tempChart'), 'Temp',  '#00d4ff');
+
+  spo2TestChartInst = createLineChart(document.getElementById('spo2TestChart'), 'BPM', '#00ff9d', 30, 180, true);
+  ecgTestChartInst  = createLineChart(document.getElementById('ecgTestChart'),  'ECG', '#00d4ff', 0, 1023);
+
+  spo2Chart.data.datasets[0].data = bufSpo2.slice();
+  spo2Chart.data.labels = bufLabels.slice();
+  tempChart.data.datasets[0].data = bufTemp.slice();
+  tempChart.data.labels = bufLabels.slice();
+
+  startDiagnosis();
+});
+
+/* ── WebSocket ────────────────────────────────────────────────────── */
+function reconnectWS() {
+  const ip = document.getElementById('ipInput').value.trim();
+  localStorage.setItem('healthnode_ip', ip); // Save IP for next reload
+
+  if (ws) { ws.close(); ws = null; }
+  if (pollInterval) { clearInterval(pollInterval); pollInterval = null; }
+
+  const wsUrl = `ws://${ip}:81/`;
+  setStatus('connecting');
+  document.getElementById('wsStatus').textContent = `Connecting to ${ip}...`;
+
+  try {
+    ws = new WebSocket(wsUrl);
+    ws.onopen  = () => { setStatus('online'); document.getElementById('wsStatus').textContent = `WS: ${ip}:81`; };
+    ws.onmessage = (e) => { try { handleData(JSON.parse(e.data)); } catch(_) {} };
+    ws.onerror = () => { setStatus('offline'); ws = null; setTimeout(reconnectWS, 2000); };
+    ws.onclose = () => { setStatus('offline'); ws = null; setTimeout(reconnectWS, 2000); };
+  } catch(e) {
+    setTimeout(reconnectWS, 2000);
+  }
+}
+
+function startPolling(ip) {
+  if (pollInterval) return;
+  document.getElementById('wsStatus').textContent = `Polling ${ip}...`;
+  pollInterval = setInterval(() => {
+    fetch(`http://${ip}/status`)
+      .then(r => r.json())
+      .then(d => { setStatus('online'); handleData(d); })
+      .catch(() => setStatus('offline'));
+  }, 2000);
+}
+
+function setStatus(s) {
+  const dot   = document.getElementById('connStatus');
+  const label = document.getElementById('connLabel');
+  const colors= { online:'#00ff9d', offline:'#ff4757', connecting:'#ff9a3c' };
+  dot.style.color = colors[s] || '#5d8aad';
+  label.textContent = s.toUpperCase();
+}
+
+/* ── Data Handler ─────────────────────────────────────────────────── */
+function handleData(d) {
+  latestData = d;
+  const now = Date.now();
+
+  // 1. WAVEFORMS: Update instantly as packets arrive
+  // ECG Chart
+  if (d.ecgArr && d.ecgArr.length) {
+    ecgChart.data.datasets[0].data = d.ecgArr;
+    ecgChart.update('none');
+    if (testTimers.ecg) {
+      ecgTestChartInst.data.datasets[0].data = d.ecgArr;
+      ecgTestChartInst.update('none');
+    }
+  }
+
+  // Pulse Chart
+  if (d.pulseArr && d.pulseArr.length) {
+    pulseChart.data.datasets[0].data = d.pulseArr;
+    pulseChart.update('none');
+    if (testTimers.spo2) {
+      spo2TestChartInst.data.datasets[0].data = d.pulseArr;
+      spo2TestChartInst.update('none');
+    }
+  }
+
+  // 2. DOM TEXT UPDATES: Throttle to 5 fps (200ms) to prevent massive CPU reflow lag
+  if (now - lastUiUpdate > 200) {
+    lastUiUpdate = now;
+    
+    setText('d-bodyTemp',  fmtNum(d.bodyTemp, 1));
+    setText('d-spo2',      fmtNum(d.spo2, 0));
+    setText('d-bpm',       fmtNum(d.bpm, 0));
+    setText('d-ambientTemp', fmtNum(d.ambientTemp, 1));
+    setText('d-ecgStatus', d.ecgStatus || '—');
+
+    setBadge('d-tempBadge', d.tempStatus);
+    setBadge('d-spo2Badge',  d.spo2Status);
+    setBadge('d-bpmBadge',   bpmClass(d.bpm));
+    setBadge('d-ecgBadge',   d.ecgStatus);
+
+    setText('r-ambientTemp', fmtNum(d.ambientTemp, 1) + ' °C');
+    setText('r-bodyTemp',    fmtNum(d.bodyTemp, 1) + ' °C');
+    setText('r-tempStatus',  d.tempStatus || '—');
+    setText('r-spo2',        fmtNum(d.spo2, 0) + ' %');
+    setText('r-bpm',         fmtNum(d.bpm, 0) + ' BPM');
+    setText('r-spo2Status',  d.spo2Status || '—');
+    setText('r-ecgStatus',   d.ecgStatus || '—');
+    setText('r-leadOff',     d.ecgLeadOff ? 'LEAD OFF ⚠️' : 'Connected ✓');
+  }
+
+  // 3. TREND CHARTS: Throttle to 1 fps (1000ms) since temp/SpO2 change slowly
+  if (now - lastTrendUpdate > 1000) {
+    lastTrendUpdate = now;
+    const ts = new Date().toLocaleTimeString('en',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+    pushTrend(spo2Chart, bufSpo2, d.spo2, ts);
+    pushTrend(tempChart, bufTemp, d.bodyTemp, ts);
+  }
+}
+
+function pushTrend(chart, buf, val, label) {
+  buf.shift(); buf.push(val);
+  bufLabels.shift(); bufLabels.push(label);
+  chart.data.datasets[0].data = buf.slice();
+  chart.data.labels = bufLabels.slice();
+  chart.update(); // Let it animate smoothly once per second
+}
+
+/* ── Helpers ──────────────────────────────────────────────────────── */
+function setText(id, val) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = val;
+}
+function fmtNum(v, dec) {
+  if (v == null || Number.isNaN(Number(v))) return '--';
+  return Number(v).toFixed(dec);
+}
+function bpmClass(bpm) {
+  if (!bpm || bpm === 0) return '—';
+  if (bpm < 60) return 'Low';
+  if (bpm <= 100) return 'Normal';
+  return 'High';
+}
+function setBadge(id, status) {
+  const el = document.getElementById(id);
+  if (!el || !status) return;
+  el.textContent = status;
+  el.className = 'metric-badge';
+  const s = status.toLowerCase();
+  if (s === 'normal') el.classList.add('badge-normal');
+  else if (['low fever','low'].includes(s)) el.classList.add('badge-warning');
+  else if (['fever','critical','abnormal','high'].includes(s)) el.classList.add('badge-danger');
+  else el.classList.add('badge-neutral');
+}
+
+/* ── Device Management ────────────────────────────────────────────── */
+function resetDevice() {
+  if (confirm("Are you sure you want to reset the device's WiFi credentials and restart it?")) {
+    const ip = document.getElementById('ipInput').value.trim();
+    fetch(`http://${ip}/reset`).catch(() => {});
+    alert("Reset command sent. The device will restart and create its 'HealthNode-Setup' AP.");
+  }
+}
+
+/* ── Navigation ────────────────────────────────────────────────────── */
+function showSection(id, btn) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.nav-links button').forEach(b => b.classList.remove('active'));
+  document.getElementById('sec-' + id).classList.add('active');
+  if (btn) btn.classList.add('active');
+}
+
+/* ── Tests ────────────────────────────────────────────────────────── */
+function startTest(sensor, duration) {
+  const ip = document.getElementById('ipInput').value.trim();
+  const btn = document.getElementById(sensor + 'TestBtn');
+  const timerWrap = document.getElementById(sensor + '-timer-wrap');
+  const countdownEl = document.getElementById(sensor + '-countdown');
+  const fillEl = document.getElementById(sensor + '-timer-fill');
+  const resultDiv = document.getElementById(sensor + '-result');
+
+  // Show test chart
+  if (sensor === 'spo2') {
+    document.getElementById('spo2TestChart').style.display = 'block';
+  }
+  if (sensor === 'ecg') {
+    document.getElementById('ecgTestChart').style.display = 'block';
+  }
+
+  btn.disabled = true;
+  btn.textContent = '⏱ Measuring...';
+  timerWrap.style.display = 'block';
+  resultDiv.style.display = 'none';
+
+  // Tell ESP8266 to start the sensor
+  fetch(`http://${ip}/start?sensor=${sensor}`).catch(() => {});
+
+  testTimers[sensor] = true;
+  let elapsed = 0;
+  const tickMs = 200;
+  const totalTicks = (duration * 1000) / tickMs;
+
+  const interval = setInterval(() => {
+    elapsed++;
+    const progress = elapsed / totalTicks;
+    const secLeft = Math.max(0, duration - Math.floor(elapsed * tickMs / 1000));
+
+    countdownEl.textContent = secLeft + 's';
+    fillEl.style.width = ((1 - progress) * 100) + '%';
+
+    if (elapsed >= totalTicks) {
+      clearInterval(interval);
+      testTimers[sensor] = false;
+      timerWrap.style.display = 'none';
+      resultDiv.style.display = 'block';
+      btn.disabled = false;
+      btn.textContent = '▶ Start Test';
+    }
+  }, tickMs);
+}
+
+/* =====================================================================
+   DIAGNOSIS AI — Rule-based symptom checker
+   ===================================================================== */
+const diagnosisTree = {
+  start: {
+    message: "Hello! I'm your Advanced AI Health Assistant. Let's assess your symptoms. Are you currently experiencing any discomfort?",
+    options: [
+      { label: "Yes, I have symptoms", next: "main_symptoms" },
+      { label: "I feel fine / just checking", next: "healthy" },
+    ]
+  },
+  healthy: {
+    message: "Great! Your vitals from the sensors will help confirm that. Keep monitoring regularly. Is there anything specific you'd like to know?",
+    options: [
+      { label: "What does my SpO₂ mean?", next: "explain_spo2" },
+      { label: "What does my ECG mean?",  next: "explain_ecg" },
+      { label: "All looks good, thanks",   next: "goodbye" },
+    ]
+  },
+  explain_spo2: {
+    message: "SpO₂ is your blood oxygen saturation. Normal is 95–100%. 90–94% is mildly low. Below 90% is critical — seek immediate medical attention.",
+    options: [{ label: "Thank you", next: "goodbye" }]
+  },
+  explain_ecg: {
+    message: "An ECG measures your heart's electrical activity. Normal sinus rhythm has regular peaks. Irregular peaks may indicate arrhythmia.",
+    options: [{ label: "Got it", next: "goodbye" }]
+  },
+  main_symptoms: {
+    message: "Which of these best describes your primary symptom or concern?",
+    options: [
+      { label: "Fever / Systemic Illness",        next: "fever_branch" },
+      { label: "Chest / Heart Issues",             next: "chest_branch" },
+      { label: "Breathing / Lungs / Cough",        next: "breath_branch" },
+      { label: "Head / Neurological",              next: "head_branch" },
+      { label: "Gastrointestinal / Digestion",     next: "gi_branch" },
+      { label: "Lumps / Bleeding / Skin",          next: "onc_branch" },
+      { label: "Chronic Fatigue / Weight Loss",    next: "fatigue_branch" }
+    ]
+  },
+  
+  // ── 1. Fever / Systemic Branch ────────────────────────────────────────────────
+  fever_branch: {
+    message: "How high is the fever, and do you have any other distinct symptoms?",
+    options: [
+      { label: "High fever + severe body/eye pain", next: "dx_dengue" },
+      { label: "Fever + shivering chills/sweats",   next: "dx_malaria" },
+      { label: "Fever + sore throat/cough",         next: "dx_flu" },
+      { label: "Low-grade fever + night sweats",    next: "dx_tb_cancer" }
+    ]
+  },
+  dx_dengue: {
+    message: "**Preliminary Assessment: Dengue Fever / Chikungunya**\n\nHigh fever with retro-orbital (behind eye) pain and severe muscle/joint aches is a hallmark of Dengue. Get a CBC and NS1 antigen test immediately. Do NOT take ibuprofen.",
+    options: [{ label: "Connect to Doctor", action: "doctor" }, { label: "Start over", next: "start" }]
+  },
+  dx_malaria: {
+    message: "**Preliminary Assessment: Malaria**\n\nCyclical fever with intense chills and sweating may indicate Malaria. A blood smear test is required urgently.",
+    options: [{ label: "Connect to Doctor", action: "doctor" }, { label: "Start over", next: "start" }]
+  },
+  dx_flu: {
+    message: "**Preliminary Assessment: Viral Respiratory Infection / Flu**\n\nFever combined with upper respiratory symptoms is likely a viral infection. Rest, hydrate, and monitor your SpO₂.",
+    options: [{ label: "Start over", next: "start" }]
+  },
+  dx_tb_cancer: {
+    message: "**⚠️ Warning: Persistent Night Sweats**\n\nLow-grade fever coupled with drenching night sweats can be a sign of Tuberculosis (TB) or early-stage **Lymphoma/Leukemia**. This requires immediate medical investigation.",
+    options: [{ label: "Connect to Doctor", action: "doctor" }]
+  },
+
+  // ── 2. Chest / Cardiac Branch ────────────────────────────────────────────────
+  chest_branch: {
+    message: "How would you describe the chest pain?",
+    options: [
+      { label: "Crushing/Squeezing, radiates to jaw/arm", next: "dx_heart_attack" },
+      { label: "Sharp, worsens when breathing deep",      next: "dx_pulm_emb" },
+      { label: "Burning sensation, worse lying down",     next: "dx_gerd" },
+      { label: "Tightness with extreme fear/panic",       next: "dx_anxiety" }
+    ]
+  },
+  dx_heart_attack: {
+    message: "**🚨 CRITICAL: Possible Myocardial Infarction (Heart Attack)**\n\nThis is a life-threatening medical emergency.\n• Call emergency services (112/911) IMMEDIATELY.\n• Chew a 300mg aspirin if available and not allergic.\n• Do not exert yourself.",
+    options: [{ label: "🚨 Connect to Doctor NOW", action: "doctor" }]
+  },
+  dx_pulm_emb: {
+    message: "**🚨 CRITICAL: Possible Pulmonary Embolism or Pleurisy**\n\nSharp pain when breathing can indicate a blood clot in the lung (PE). This is a medical emergency. Go to the nearest ER.",
+    options: [{ label: "🚨 Connect to Doctor NOW", action: "doctor" }]
+  },
+
+  // ── 3. Breathing / Cough / Lung Branch ───────────────────────────────────────
+  breath_branch: {
+    message: "Are you experiencing a chronic cough, and what type is it?",
+    options: [
+      { label: "Sudden wheezing / shortness of breath", next: "dx_asthma" },
+      { label: "Chronic cough (>3 weeks) with blood",   next: "dx_lung_cancer" },
+      { label: "Productive cough with colored mucus",   next: "dx_pneumonia" },
+      { label: "Dry cough for a few days",              next: "dx_flu" }
+    ]
+  },
+  dx_asthma: {
+    message: "**Preliminary Assessment: Asthma / Bronchospasm**\n\nWheezing indicates narrowed airways. Use an inhaler if prescribed. If SpO₂ drops below 92%, seek emergency care.",
+    options: [{ label: "Connect to Doctor", action: "doctor" }]
+  },
+  dx_lung_cancer: {
+    message: "**⚠️ URGENT: Risk of Lung Malignancy / TB**\n\nA chronic cough lasting over 3 weeks, especially coughing up blood (hemoptysis), is a major red flag for **Lung Cancer** or Tuberculosis. You need an urgent Chest X-Ray and CT scan.",
+    options: [{ label: "Connect to Oncologist", action: "doctor" }]
+  },
+  dx_pneumonia: {
+    message: "**Preliminary Assessment: Pneumonia / Bronchitis**\n\nCough with colored sputum and fever suggests a bacterial lung infection. Antibiotics and a chest X-Ray are likely needed.",
+    options: [{ label: "Connect to Doctor", action: "doctor" }]
+  },
+
+  // ── 4. Head / Neurological Branch ────────────────────────────────────────────
+  head_branch: {
+    message: "Select the symptom that best matches your neurological issue:",
+    options: [
+      { label: "Sudden weakness on one side / Speech slurred", next: "dx_stroke" },
+      { label: "Worst headache of my life, sudden onset",      next: "dx_aneurysm" },
+      { label: "Progressive morning headaches + vomiting",     next: "dx_brain_tumor" },
+      { label: "Throbbing pain on one side of head",           next: "dx_migraine" }
+    ]
+  },
+  dx_stroke: {
+    message: "**🚨 CRITICAL: Active Stroke Protocol (FAST)**\n\nSudden weakness, facial drooping, or speech difficulty indicates a Stroke. EVERY MINUTE COUNTS. Call emergency services instantly. Brain tissue is dying.",
+    options: [{ label: "🚨 Connect to Doctor NOW", action: "doctor" }]
+  },
+  dx_aneurysm: {
+    message: "**🚨 CRITICAL: Subarachnoid Hemorrhage**\n\nA sudden \"thunderclap\" headache is a medical emergency indicative of a ruptured brain aneurysm. Seek immediate emergency care.",
+    options: [{ label: "🚨 Connect to Doctor NOW", action: "doctor" }]
+  },
+  dx_brain_tumor: {
+    message: "**⚠️ URGENT: Risk of Space-Occupying Lesion**\n\nHeadaches that are worse in the morning, accompanied by unexplained vomiting or neurological changes, are red flags for a **Brain Tumor** or elevated intracranial pressure. An urgent MRI is required.",
+    options: [{ label: "Connect to Neurologist", action: "doctor" }]
+  },
+
+  // ── 5. Gastrointestinal Branch ───────────────────────────────────────────────
+  gi_branch: {
+    message: "What is your primary digestive symptom?",
+    options: [
+      { label: "Severe sharp pain in lower right abdomen", next: "dx_appendicitis" },
+      { label: "Blood in stool / Black tarry stool",       next: "dx_colon_cancer" },
+      { label: "Chronic heartburn / difficulty swallowing",next: "dx_esophageal" },
+      { label: "Watery diarrhea / Cramps",                 next: "dx_food_poison" }
+    ]
+  },
+  dx_appendicitis: {
+    message: "**⚠️ URGENT: Possible Appendicitis**\n\nSevere pain moving to the lower right abdomen, often with nausea/fever, requires immediate surgical evaluation. Do not eat or drink anything.",
+    options: [{ label: "Connect to Doctor", action: "doctor" }]
+  },
+  dx_colon_cancer: {
+    message: "**⚠️ URGENT: Risk of Colorectal Cancer / GI Bleed**\n\nUnexplained blood in stool or black/tarry stools in adults is a major warning sign for **Colorectal Cancer** or severe ulcers. You require an urgent colonoscopy.",
+    options: [{ label: "Connect to Gastroenterologist", action: "doctor" }]
+  },
+  dx_esophageal: {
+    message: "**Preliminary Assessment: GERD / Esophageal Risk**\n\nChronic heartburn is common, but difficulty swallowing (dysphagia) is a red flag for **Esophageal/Stomach Cancer**. Consult a specialist.",
+    options: [{ label: "Connect to Doctor", action: "doctor" }]
+  },
+  dx_food_poison: {
+    message: "**Preliminary Assessment: Gastroenteritis**\n\nLikely food poisoning or a stomach bug. Stay hydrated with electrolytes. If symptoms last >3 days or you pass out, see a doctor.",
+    options: [{ label: "Start over", next: "start" }]
+  },
+
+  // ── 6. Lumps / Skin / Oncology Specific Branch ───────────────────────────────
+  onc_branch: {
+    message: "Have you noticed any unusual growths or bleeding?",
+    options: [
+      { label: "Painless, hard lump in breast/armpit",  next: "dx_breast_cancer" },
+      { label: "Mole changing color, shape, or size",   next: "dx_melanoma" },
+      { label: "Unexplained bruising or bleeding",      next: "dx_leukemia" }
+    ]
+  },
+  dx_breast_cancer: {
+    message: "**⚠️ URGENT: Risk of Breast Malignancy**\n\nA new, hard, painless lump requires immediate clinical examination, mammogram, and possibly a biopsy to rule out **Breast Cancer**.",
+    options: [{ label: "Connect to Oncologist", action: "doctor" }]
+  },
+  dx_melanoma: {
+    message: "**⚠️ URGENT: Risk of Melanoma (Skin Cancer)**\n\nMoles that are asymmetrical, have irregular borders, multiple colors, or are growing quickly must be biopsied immediately by a dermatologist.",
+    options: [{ label: "Connect to Dermatologist", action: "doctor" }]
+  },
+  dx_leukemia: {
+    message: "**⚠️ URGENT: Risk of Blood Malignancy**\n\nUnexplained bruising, bleeding gums, or petechiae (tiny red spots) combined with fatigue can indicate **Leukemia** or a severe platelet disorder. Urgent bloodwork (CBC) is required.",
+    options: [{ label: "Connect to Oncologist", action: "doctor" }]
+  },
+
+  // ── 7. Fatigue / Chronic / Weight Loss Branch ────────────────────────────────
+  fatigue_branch: {
+    message: "Are you experiencing unexplained weight loss alongside the fatigue?",
+    options: [
+      { label: "Yes, significant weight loss without trying", next: "dx_cancer_general" },
+      { label: "No, but I have excessive thirst/urination",   next: "dx_diabetes" },
+      { label: "No, but I look pale and feel dizzy",          next: "dx_anemia" },
+      { label: "No, just chronic extreme fatigue",            next: "dx_thyroid" }
+    ]
+  },
+  dx_cancer_general: {
+    message: "**⚠️ URGENT: General Malignancy Screen Needed**\n\nUnexplained significant weight loss (cachexia) combined with chronic fatigue is one of the strongest indicators of an underlying **Malignancy (Cancer)**. You must see a doctor for comprehensive blood work and imaging immediately.",
+    options: [{ label: "Connect to Oncologist", action: "doctor" }]
+  },
+  
+  // ── General Endings ─────────────────────────────────────────────────────────
+  dx_gerd: {
+    message: "**Preliminary Assessment: GERD / Acid Reflux**\n\nBurning chest pain after meals is typically acid reflux. Antacids may help. If it persists, see a doctor.",
+    options: [{ label: "Start over", next: "start" }]
+  },
+  dx_anxiety: {
+    message: "**Preliminary Assessment: Anxiety / Panic Attack**\n\nChest tightness with severe fear is often a panic attack. Cardiac causes must still be ruled out by a doctor.",
+    options: [{ label: "Connect to Doctor", action: "doctor" }, { label: "Start over", next: "start" }]
+  },
+  dx_diabetes: {
+    message: "**Preliminary Assessment: Possible Diabetes**\n\nExcessive thirst, frequent urination and fatigue are classic diabetes symptoms. Get a fasting blood glucose test.",
+    options: [{ label: "Connect to Doctor", action: "doctor" }]
+  },
+  dx_anemia: {
+    message: "**Preliminary Assessment: Possible Anaemia**\n\nPallor with fatigue suggests low haemoglobin. Get a CBC test. Iron/B12 supplements may be needed.",
+    options: [{ label: "Connect to Doctor", action: "doctor" }, { label: "Start over", next: "start" }]
+  },
+  dx_thyroid: {
+    message: "**Preliminary Assessment: Thyroid Dysfunction**\n\nChronic fatigue could indicate Hypothyroidism. A TSH blood test is recommended.",
+    options: [{ label: "Connect to Doctor", action: "doctor" }]
+  },
+  dx_migraine: {
+    message: "**Preliminary Assessment: Migraine**\n\nThrobbing pain, usually on one side, often with light sensitivity. Rest in a dark room. Consult a neurologist if frequent.",
+    options: [{ label: "Connect to Doctor", action: "doctor" }, { label: "Start over", next: "start" }]
+  },
+  goodbye: {
+    message: "Take care and stay healthy! Remember to monitor your vitals regularly. See a doctor if anything changes. 💙",
+    options: [{ label: "Start over", next: "start" }]
+  }
+};
+
+let currentNode = 'start';
+
+function startDiagnosis() {
+  document.getElementById('chatMessages').innerHTML = '';
+  currentNode = 'start';
+  setTimeout(() => showNode('start'), 300);
+}
+
+function showNode(nodeId) {
+  currentNode = nodeId;
+  const node = diagnosisTree[nodeId];
+  if (!node) return;
+
+  // Format message (handle **bold**)
+  const formatted = node.message
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\n/g, '<br>');
+
+  addBotMessage(formatted);
+
+  // Render options after a short delay
+  setTimeout(() => {
+    const opts = document.getElementById('chatOptions');
+    opts.innerHTML = '';
+    (node.options || []).forEach(opt => {
+      const btn = document.createElement('button');
+      btn.className = 'chat-opt-btn';
+      btn.textContent = opt.label;
+      btn.onclick = () => {
+        if (opt.action === 'doctor') {
+          addUserMessage(opt.label);
+          setTimeout(() => showSection('doctor', document.querySelector('.nav-links button:nth-child(4)')), 400);
+          return;
+        }
+        addUserMessage(opt.label);
+        opts.innerHTML = '';
+        setTimeout(() => showNode(opt.next), 600);
+      };
+      opts.appendChild(btn);
+    });
+  }, 500);
+}
+
+function addBotMessage(html) {
+  const msgs = document.getElementById('chatMessages');
+  const div = document.createElement('div');
+  div.className = 'msg bot';
+  div.innerHTML = `
+    <div class="msg-avatar">🤖</div>
+    <div class="msg-bubble">${html}</div>
+  `;
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function addUserMessage(text) {
+  const msgs = document.getElementById('chatMessages');
+  const div = document.createElement('div');
+  div.className = 'msg user';
+  div.innerHTML = `
+    <div class="msg-avatar">🧑</div>
+    <div class="msg-bubble">${text}</div>
+  `;
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+</script>
+</body>
+</html>
